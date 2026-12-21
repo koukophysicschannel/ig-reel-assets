@@ -5,12 +5,17 @@
     "source_title": "電気力線",
     "caption": "【電気力線】電場を“見える化”するルール\n\n・＋から出て、−に入る\n・途中で交わらない／枝分かれしない\n・本数の定義：電場の強さ E の場所では、垂直な面 1 m² あたり E 本\n・ガウスの法則：電荷 Q から出る本数は 4πkQ（＝ Q/ε₀）本\n・線が密なところほど、電場が強い\n\n#高校物理 #電気力線 #ガウスの法則 #電磁気 #大学受験",
     "youtube_url": "https://www.youtube.com/shorts/oIFib2s-WJo",
-    "posted": false,
-    "posted_at": null,
-    "media_id": null,
-    "last_posted_at": null,
-    "last_media_id": null,
-    "post_log": []
+    "posted": true,
+    "posted_at": "2026-12-21T09:08:33Z",
+    "media_id": "18105197105649714",
+    "last_posted_at": "2026-12-21T09:08:33Z",
+    "last_media_id": "18105197105649714",
+    "post_log": [
+      {
+        "posted_at": "2026-12-21T09:08:33Z",
+        "media_id": "18105197105649714"
+      }
+    ]
   },
   {
     "id": "022",
