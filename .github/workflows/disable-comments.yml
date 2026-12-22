@@ -1,0 +1,36 @@
+name: Disable comments (past posts)
+
+# 過去の投稿のコメントを一括でオフにする手動ワークフロー。
+# 投稿はしない。コメントの削除・ブロックもしない。何度実行しても同じ結果になる。
+#   check = 読み取りのみ / one = 1本だけオフ / all = 全部オフ
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "check(読み取りのみ) / one(1本だけオフ) / all(全部オフ)"
+        required: true
+        default: "check"
+
+concurrency:
+  group: post-reel
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  disable:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Run
+        env:
+          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
+          MODE: ${{ github.event.inputs.mode }}
+        run: python scripts/disable_comments.py "$MODE"
