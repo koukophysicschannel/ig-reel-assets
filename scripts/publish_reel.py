@@ -212,6 +212,52 @@ def publish_container(ig_user_id, token, creation_id):
     )
 
 
+COMMENT_OFF_TRIES = 3
+COMMENT_OFF_WAIT_SEC = 10
+
+
+def disable_comments(media_id, token):
+    """公開した投稿のコメントをオフにする（POST /<media_id>?comment_enabled=false）。
+
+    成功したら True。success が返っても、GET で is_comment_enabled が false に
+    なったことを確かめるまで成功とは見なさない。公開直後は反映が遅れることが
+    あるので数回やり直す。失敗しても例外は投げず False を返す。呼び出し側は
+    投稿をやり直してはいけない（二重投稿になる）。
+    """
+    last = None
+    for attempt in range(1, COMMENT_OFF_TRIES + 1):
+        try:
+            http_json(
+                f"{GRAPH_BASE}/{media_id}",
+                data={"comment_enabled": "false", "access_token": token},
+                method="POST",
+            )
+            state = http_json(
+                f"{GRAPH_BASE}/{media_id}?fields=is_comment_enabled&access_token={token}"
+            ).get("is_comment_enabled")
+            if state is False:
+                return True
+            last = f"is_comment_enabled={state}"
+        except Exception as exc:
+            last = describe_error(exc)
+        print(f"コメントのオフに失敗（{attempt}/{COMMENT_OFF_TRIES}回目）: {last}", file=sys.stderr)
+        if attempt < COMMENT_OFF_TRIES:
+            time.sleep(COMMENT_OFF_WAIT_SEC)
+    return False
+
+
+def report_comment_off_failure(media_id):
+    """失敗を GitHub の失敗通知につなげる。ここでは終了コードを変えない
+    （変えると queue.json の記録・push が飛ばされ、翌日以降に重複しうる）。
+    workflow 側の最後のステップが、この出力を見て失敗させる。"""
+    print(f"::error::投稿 {media_id} のコメントをオフにできませんでした。"
+          "投稿と記録は完了しています。disable-comments.yml（mode=all）で手動でオフにできます。")
+    out = os.environ.get("GITHUB_OUTPUT")
+    if out:
+        with open(out, "a", encoding="utf-8") as f:
+            f.write("comment_off_failed=true\n")
+
+
 def describe_error(exc):
     """MetaのOAuthException（トークン失効・無効）かどうかを判定し、
     分かりやすいラベル付きメッセージを返す。"""
@@ -367,6 +413,17 @@ def main(now=None):
     record_post(entry, time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), media_id)
     save_queue(queue)
     print("queue.json を更新しました")
+
+    # 公開と記録が済んでから、コメントをオフにする。失敗しても投稿はやり直さない。
+    try:
+        ok = disable_comments(media_id, token)
+    except BaseException as exc:  # 何があっても記録済みの投稿を巻き込まない
+        print(f"コメントのオフで想定外のエラー: {type(exc).__name__}", file=sys.stderr)
+        ok = False
+    if ok:
+        print("コメントをオフにしました（is_comment_enabled=false を確認）")
+    else:
+        report_comment_off_failure(media_id)
 
 
 if __name__ == "__main__":

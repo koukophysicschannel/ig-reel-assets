@@ -36,6 +36,7 @@ jobs:
           python-version: "3.11"
 
       - name: Publish next reel
+        id: publish
         env:
           IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
           IG_USER_ID: ${{ secrets.IG_USER_ID }}
@@ -73,4 +74,12 @@ jobs:
           && (github.event.inputs.dry_run || 'false') == 'true'
         run: |
           echo "::error::schedule/GAS経由の実行がdry_run=trueのまま完走しました。意図しない状態です。post-reel.ymlのworkflow_dispatch呼び出し元(GASのpayload等)がinputsを正しく渡しているか確認してください。"
+          exit 1
+
+      # 公開後のコメントオフに失敗したとき（投稿と queue.json の記録は済んでいる）、
+      # 投稿をやり直さずに失敗通知メールだけ出す。記録・push の後に置くこと。
+      - name: Fail if disabling comments failed
+        if: ${{ always() && steps.publish.outputs.comment_off_failed == 'true' }}
+        run: |
+          echo "::error::公開した投稿のコメントをオフにできませんでした（投稿は成功・記録済み）。disable-comments.yml を mode=all で実行してください。"
           exit 1

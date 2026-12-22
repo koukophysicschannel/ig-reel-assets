@@ -107,6 +107,14 @@ class DailyGuard(unittest.TestCase):
                                          side_effect=self._publish).start()
         mock.patch.object(P, "ig_recent_media",
                           side_effect=lambda *a, **k: self.ig[:1]).start()
+        self.disable = mock.patch.object(P, "disable_comments", return_value=True).start()
+        self.gh_out = tempfile.NamedTemporaryFile("w", suffix=".out", delete=False)
+        self.gh_out.close()
+        mock.patch.dict(os.environ, {"GITHUB_OUTPUT": self.gh_out.name}).start()
+
+    def gh_output(self):
+        with open(self.gh_out.name, encoding="utf-8") as f:
+            return f.read()
 
     def _publish(self, *a):
         mid = f"media{len(self.ig) + 1}"
@@ -117,6 +125,7 @@ class DailyGuard(unittest.TestCase):
     def tearDown(self):
         mock.patch.stopall()
         os.unlink(self.tmp.name)
+        os.unlink(self.gh_out.name)
 
     def run_main(self, now):
         self.now = now
@@ -177,6 +186,83 @@ class DailyGuard(unittest.TestCase):
             self.assertEqual(self.run_main(at_jst(2026, 10, 23, 18, 6)), 0)
         self.assertEqual(self.create.call_count, 0)
         self.assertIsNone({e["id"]: e for e in self.queue()}["001"].get("post_log")[1:] or None)
+
+
+    # --- 公開後のコメントオフ（2026-12-22 追加） ---
+
+    def test_comments_disabled_after_successful_publish(self):
+        self.assertEqual(self.run_main(at_jst(2026, 10, 23, 18, 6)), 0)
+        self.disable.assert_called_once_with("media1", "t")
+        self.assertNotIn("comment_off_failed", self.gh_output())
+
+    def test_comment_off_failure_does_not_repost_and_raises_alert(self):
+        self.disable.return_value = False
+        self.assertEqual(self.run_main(at_jst(2026, 10, 23, 18, 6)), 0)    # 終了コードは0のまま
+        self.assertEqual(self.publish.call_count, 1)
+        self.assertEqual({e["id"]: e for e in self.queue()}["001"]["last_media_id"], "media1")
+        self.assertIn("comment_off_failed=true", self.gh_output())         # workflow が失敗通知する
+        self.assertEqual(self.run_main(at_jst(2026, 10, 23, 18, 30)), 0)   # 再実行しても2本目は出ない
+        self.assertEqual(self.publish.call_count, 1)
+        self.assertEqual(self.disable.call_count, 1)
+
+    def test_comment_off_exception_is_contained(self):
+        self.disable.side_effect = RuntimeError("boom")
+        self.assertEqual(self.run_main(at_jst(2026, 10, 23, 18, 6)), 0)
+        self.assertEqual({e["id"]: e for e in self.queue()}["001"]["last_media_id"], "media1")
+        self.assertIn("comment_off_failed=true", self.gh_output())
+
+    def test_no_comment_call_when_nothing_was_posted(self):
+        self.run_main(at_jst(2026, 10, 23, 18, 6))
+        self.disable.reset_mock()
+        self.run_main(at_jst(2026, 10, 23, 21, 0))                         # 同じ日の再実行
+        with mock.patch.dict(os.environ, {"DRY_RUN": "true"}):
+            self.run_main(at_jst(2026, 10, 24, 18, 6))                     # ドライラン
+        self.assertEqual(self.disable.call_count, 0)
+
+
+class DisableComments(unittest.TestCase):
+    """disable_comments() 単体。http_json を差し替え、ネットには出ない。"""
+
+    def setUp(self):
+        self.sleep = mock.patch.object(P.time, "sleep").start()
+
+    def tearDown(self):
+        mock.patch.stopall()
+
+    def test_success_posts_comment_enabled_false_then_verifies(self):
+        calls = []
+
+        def fake(url, data=None, method="GET"):
+            calls.append((url, data, method))
+            return {"success": True} if method == "POST" else {"is_comment_enabled": False}
+        with mock.patch.object(P, "http_json", side_effect=fake):
+            self.assertTrue(P.disable_comments("m1", "tok"))
+        self.assertEqual(calls[0][0], f"{P.GRAPH_BASE}/m1")
+        self.assertEqual(calls[0][1]["comment_enabled"], "false")
+        self.assertEqual(calls[0][2], "POST")
+        self.assertIn("fields=is_comment_enabled", calls[1][0])
+
+    def test_success_flag_but_still_enabled_is_failure_after_retries(self):
+        def fake(url, data=None, method="GET"):
+            return {"success": True} if method == "POST" else {"is_comment_enabled": True}
+        with mock.patch.object(P, "http_json", side_effect=fake) as h:
+            self.assertFalse(P.disable_comments("m1", "tok"))
+        self.assertEqual(h.call_count, 2 * P.COMMENT_OFF_TRIES)
+
+    def test_api_error_returns_false_and_never_raises(self):
+        with mock.patch.object(P, "http_json", side_effect=OSError("down")):
+            self.assertFalse(P.disable_comments("m1", "tok"))
+
+    def test_recovers_on_second_try(self):
+        state = {"n": 0}
+
+        def fake(url, data=None, method="GET"):
+            if method == "POST":
+                return {"success": True}
+            state["n"] += 1
+            return {"is_comment_enabled": state["n"] < 2}
+        with mock.patch.object(P, "http_json", side_effect=fake):
+            self.assertTrue(P.disable_comments("m1", "tok"))
 
 
 if __name__ == "__main__":
