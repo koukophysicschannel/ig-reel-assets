@@ -23,12 +23,17 @@
     "source_title": "キルヒホッフの第二法則",
     "caption": "キルヒホッフの第2法則で間違えやすいのは、ループの取り方とプラス・マイナスです。\n抵抗の電圧は V = RI、コンデンサーの電圧は Q/C と分かっていても、符号でつまずきがちです。\n電位を「高さ」としてとらえて、回路を1周しながら上がるか下がるかを考えよう。\n\n#高校物理 #キルヒホッフの法則",
     "youtube_url": "https://www.youtube.com/shorts/tLf0c_5MtmU",
-    "posted": false,
-    "posted_at": null,
-    "media_id": null,
-    "last_posted_at": null,
-    "last_media_id": null,
-    "post_log": []
+    "posted": true,
+    "posted_at": "2026-12-25T09:08:53Z",
+    "media_id": "17926159983525644",
+    "last_posted_at": "2026-12-25T09:08:53Z",
+    "last_media_id": "17926159983525644",
+    "post_log": [
+      {
+        "posted_at": "2026-12-25T09:08:53Z",
+        "media_id": "17926159983525644"
+      }
+    ]
   },
   {
     "id": "025",
